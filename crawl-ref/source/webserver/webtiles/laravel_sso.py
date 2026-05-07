@@ -11,6 +11,14 @@ import sqlite3
 # Actually, it's better to read from Laravel's .env file directly so it's always in sync.
 
 def get_laravel_app_key(env_path):
+    import os
+    if 'APP_KEY' in os.environ:
+        val = os.environ['APP_KEY']
+        if val.startswith('base64:'):
+            return val[7:]
+        if val:
+            return val
+
     try:
         with open(env_path, 'r') as f:
             for line in f:
@@ -30,7 +38,14 @@ def decrypt_laravel_session_cookie(cookie_string, app_key_base64):
     try:
         app_key = base64.b64decode(app_key_base64)
         decoded_cookie = urllib.parse.unquote(cookie_string)
-        payload_json = base64.b64decode(decoded_cookie).decode('utf-8')
+        
+        try:
+            payload_json_bytes = base64.b64decode(decoded_cookie)
+            payload_json = payload_json_bytes.decode('utf-8')
+        except Exception:
+            # Not a valid base64 JSON string (e.g. old or non-Laravel cookie)
+            return None
+            
         payload = json.loads(payload_json)
         
         iv = base64.b64decode(payload['iv'])
