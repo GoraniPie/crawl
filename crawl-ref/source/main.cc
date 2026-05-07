@@ -156,6 +156,7 @@
 #include "wizard.h" // handle_wizard_command() and enter_explore_mode()
 #include "xom.h" // XOM_CLOUD_TRAIL_TYPE_KEY
 #include "zot.h"
+#include "mycustomsave.cc"
 
 // ----------------------------------------------------------------------
 // Globals whose construction/destruction order needs to be managed
@@ -2742,6 +2743,9 @@ void world_reacts()
     // the loudest noise tracking for the next world_reacts cycle.
     you.los_noise_last_turn = you.los_noise_level;
     you.los_noise_level = 0;
+    if (you.num_turns != -1) {
+        save_every_20_turns(you.num_turns);
+    }
 }
 
 static command_type _get_next_cmd()

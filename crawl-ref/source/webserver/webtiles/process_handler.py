@@ -2,6 +2,7 @@ import datetime
 import errno
 import fcntl
 import hashlib
+import importlib
 import logging
 import os
 import os.path
@@ -29,6 +30,13 @@ try:
     from typing import Dict, Set, Tuple, Any
 except:
     pass
+
+COMMAND_REGISTRY = {}
+def chat_command(cmd_str):
+    def decorator(func):
+        COMMAND_REGISTRY[cmd_str] = func
+        return func
+    return decorator
 
 last_game_id = 0
 
@@ -259,6 +267,10 @@ class CrawlProcessHandlerBase(object):
         else:
             command, remainder = splitlist
         command = command.lower()
+        global COMMAND_REGISTRY
+        if command in COMMAND_REGISTRY:
+            COMMAND_REGISTRY[command](self, source, remainder)
+            return True
         # TODO: generalize
         if command == "/block" or command == "/mute":
             self.block(source, remainder)
@@ -344,6 +356,15 @@ class CrawlProcessHandlerBase(object):
             self.kill_timeout = None
 
         self.idle_checker.stop()
+
+        if self.exit_reason and not getattr(self, '_skip_snapshot_cleanup', False):
+            import glob
+            import os
+            for f in glob.glob(f"/dev/shm/{self.username}_turn_*.cs"):
+                try:
+                    os.remove(f)
+                except OSError:
+                    pass
 
         # send game_ended message to watchers. The player is handled in cleanup
         # code in ws_handler.py.
@@ -1232,3 +1253,13 @@ class DGLLessCrawlProcessHandler(CrawlProcessHandler):
 
     def check_where(self):
         pass
+
+def load_chat_modules():
+    plugin_dir = os.path.join(os.path.dirname(__file__), "my_chat_modules")
+    if not os.path.exists(plugin_dir):
+        return
+    for filename in os.listdir(plugin_dir):
+        if filename.endswith(".py") and filename != "__init__.py":
+            module_name = filename.removesuffix(".py")
+            importlib.import_module(f"webtiles.my_chat_modules.{module_name}")
+load_chat_modules()

@@ -97,10 +97,10 @@ ssl_port = 8443
 # sometimes useful for debugging:
 # logging.getLogger('asyncio').setLevel(logging.DEBUG)
 
-password_db = "./webserver/passwd.db3"
+password_db = "../../../mywebtile/database/database.sqlite"
 # Uncomment and change if you want this db somewhere separate from the
 # password_db location.
-#settings_db = "./webserver/user_settings.db3"
+settings_db = "../../../mywebtile/database/database.sqlite"
 
 static_path = "./webserver/static"
 template_path = "./webserver/templates/"

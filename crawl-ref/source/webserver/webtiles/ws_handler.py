@@ -8,6 +8,9 @@ import random
 import signal
 import subprocess
 import time
+import uuid
+import sys
+import webtiles.laravel_sso as laravel_sso
 import zlib
 
 import tornado.ioloop
@@ -320,9 +323,9 @@ class CrawlWebSocket(tornado.websocket.WebSocketHandler):
 
         self.logger = logging.LoggerAdapter(logging.getLogger(), {})
         self.logger.process = self._process_log_msg
-
         self.message_handlers = {
             "login": self.login,
+            "token_login": self.token_login_wrapper,
             "token_login": self.token_login,
             "set_login_cookie": self.set_login_cookie,
             "forget_login_cookie": self.forget_login_cookie,
@@ -423,6 +426,30 @@ class CrawlWebSocket(tornado.websocket.WebSocketHandler):
                          self.request.remote_ip,
                          self.ws_connection.stream.socket.fileno(),
                          compression)
+        
+        if shutting_down:
+            self.close()
+            return
+            
+        # --- LARAVEL SSO INTEGRATION ---
+        laravel_cookie = self.get_cookie("webtiles_session")
+        if laravel_cookie:
+            try:
+                db_path = config.get("password_db")
+                env_path = os.path.join(os.path.dirname(db_path), "..", ".env")
+                app_key = laravel_sso.get_laravel_app_key(env_path)
+                s_id = laravel_sso.decrypt_laravel_session_cookie(laravel_cookie, app_key)
+                if s_id:
+                    sso_username = laravel_sso.get_user_from_laravel_session(s_id, db_path)
+                    if sso_username:
+                        self.logger.info("SSO Login successful for %s from Laravel session.", sso_username)
+                        # We use add_callback to ensure this runs inside the ioloop safely
+                        # after the connection is fully opened.
+                        IOLoop.current().add_callback(self.do_login, sso_username)
+            except Exception as e:
+                self.logger.warning("SSO integration failed: %s", e)
+        # -------------------------------
+
         sockets.add(self)
 
         self.reset_idle_timeouts()
@@ -951,7 +978,11 @@ class CrawlWebSocket(tornado.websocket.WebSocketHandler):
         else:
             self.logger.warning("Failed login for user %s (IP: %s).", username,
                             self.request.remote_ip)
-            self.send_message("login_fail")
+    def token_login_wrapper(self, cookie):
+        # Ignore traditional token login attempts if we already got SSO authenticated
+        if self.username is not None:
+             return
+        self.token_login(cookie)
 
     def token_login(self, cookie):
         username, ok = auth.check_login_cookie(cookie)

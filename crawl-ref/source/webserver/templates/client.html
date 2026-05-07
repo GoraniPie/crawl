@@ -7,6 +7,16 @@
       {% set fail_safe_game_version = globals().get('game_version', '') %}
       var socket_server = "{{ socket_server }}";
       var game_version = "{{ fail_safe_game_version }}";
+      if (window.location.hash === '' || window.location.hash === '#lobby') {
+        window.location.hash = '#play-dcss-web-trunk'; // Redirect to trunk
+      }
+
+      // Detect when exiting the game to the lobby, and redirect back to the Laravel Dashboard
+      window.addEventListener("hashchange", function() {
+        if (window.location.hash === '' || window.location.hash === '#lobby') {
+          window.location.href = "/dashboard";
+        }
+      });
     </script>
     <script src="{{ static_url("scripts/contrib/require.js") }}" data-main="/static/scripts/app"></script>
     <link rel="stylesheet" type="text/css" href="{{ static_url("style.css") }}">
